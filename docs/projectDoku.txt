@@ -1,0 +1,176 @@
+1.Kernidee und Datenquelle
+1.1 Die Grundidee & Forschungsfragen
+- eigene interesse an Urban Design und Grünraumplannung
+- basiert auf dem öffentlichen Projekt „Gieß den Kiez“ vom CityLAB Berlin
+- „Gieß den Kiez“ ist eine Webanwendung, die seit 2020 dokumentiert, welche Bäume in Berlin gegossen werden. Auf der interaktiven Karte kann man den Zustand und den Wasserbedarf der einzelnen Bäume einsehen.
+- Forschungsfragen:
+- Welche Faktoren, wie Baumart, Alter, Jahreszeit oder Wetter, beeinflussen das Gießverhalten?
+- vorherzusagen, welche Bäume unter bestimmten Bedingungen wahrscheinlich gegossen werden?
+1.2 Datenquelle
+- Die Gießdaten werden regelmäßig auf GitHub aktualisiert und dienen mir als Datenquelle.
+- zusätzliche Daten von dem Wetter weil das Wetter eine wichtige Rolle für die Giessverhaltniss spielt
+Quellen:
+Datenset - Gieß den Kiez:
+https://github.com/technologiestiftung/giessdenkiez-de-opendata/tree/main
+Karte:
+https://www.giessdenkiez.de/map?zoom=15.004020470193337&lat=52.536916781885054&lng=13.367508251325859&treeId=00008100%3A00303a6a
+Datenset - Wetter:
+https://open-meteo.com/en/docs/historical-weather-api
+
+2. Datenbereinigung
+2.1 Probleme Rohdaten
+- Datenmenge zu groß: über 60000 Zeilen -> konzentrieren auf eine Bezirk
+- Fehlende Werte
+- Duplikate
+- Datentypen konvertieren (nicht passende)
+- Ausreißer
+- Datenquellen
+- Zusätzliche wetterdaten hinzufügen
+- Inkonsistenzen
+2.2 Bereinigungspipeline
+entsprechend den Problemen von 2.1 wird sie wie unten behandelt:
+- Datenmenge zu groß -> konzentrieren auf eine Bezirk (可视化：地图显示每个区的记录数量)
+- Fehlende Werte -> Zeilen mit fehlenden Werten in den Spalten "lng, lat, pflanzjahr, gattung_deutsch" werden entfernt weil sie später wichtig für die Fragenstellung eine Rolle spielt. Fehlende Werte in strname werden mit "Unbekannt" aufgefüllt, die Zeilen bleiben erhalten.
+- Duplikate -> entfernen
+- Datentypen konvertieren -> Koordinaten: lng, lat soll the format 13.xxx und 52.xxx (Lager von Berlin) haben, in format float, # pflanzjahr von float64 zu int konvertieren, # bewaesserungsmenge_in_liter von float64 zu int konvertieren, # timestamp von str zu datetime konvertieren
+- Ausreißer -> 
+    1. Bewaesserungsmenge: Die einzelne extrem hohe Werte (über 5.000 l pro Eintrag) ist nicht realistisch und wird entfernt.
+    Um die Grenze von Bewaesserungsmenge zu festlegen, gibt es bei den GitHub Quellcode ein Paar Hinweise:
+    GitHub: github.com/technologiestiftung/giessdenkiez-de
+    Datei: src/components/tree-detail/hooks/use-tree-water-needs-data.tsx
+    Gemaß Quellcode sind die vorgeschlagene Menge die auf der App zeigt werden wie folgendes:
+    pro 30 Tage: Jungbäume (BABY) 100 l, JUNIOR 200 l, SENIOR 300 l, unbekannt 200 l
+    Ein Gießhinweis wird nur für JUNIOR- und unbekannte Bäume angezeigt (max. 200 l in 30 Tagen).
+    Das bedeutet: Ein einzelner Eintrag über 200 l übersteigt den von der Plattform empfohlenen Bedarf eines ganzen Monats
+    Daher kann man die Grenze als 200l setzen
+    2. lng, lat: # Berlin liegt bei lng ≈ 13.x und lat ≈ 52.x. 
+    Das Diagram zeigt dass bei einige Einträgen Längen- und Breitengrad vertauscht sind.
+    Da der Fehler eindeutig ist, werden die Werte zurückgetauscht statt die Zeilen zu entfernen.
+- Datenquellen prüfen:  Daten aus jeweils Strassenbäum- und Anlagenbäum-Tabellen lesen, Berechnen wie viel Baum-IDs aus df_clean wirklich in die zwei Baumkataster Tabellen, Prüfen ob die Zahl stimmt
+- Zusätzliche wetterdaten hinzufügen -> Nur die für das Gießverhalten relevantesten Wettervariablen werden übernommen: Tageshöchsttemperatur (Hitze erhöht den Wasserbedarf und die Gießbereitschaft), Niederschlagsmenge (Regen ersetzt das Gießen). Wetter Tabelle mit df_clean mergen.
+- Inkonsistenzen beheben: Kategoriale Spalten auswählen, Einzigartige Werte pro kategorialer Spalte anzeigen, Werte mit Inkonsistenzen mit richtige Namen ersetzen
+2.3 Datensätze bereinigt
+Finale Dimensionen:
+(8773, 13)
+Datentypen:
+id                                             str
+lng                                        float64
+lat                                        float64
+bezirk                                         str
+art_dtsch                                      str
+gattung_deutsch                                str
+strname                                        str
+pflanzjahr                                   int64
+timestamp                      datetime64[us, UTC]
+bewaesserungsmenge_in_liter                  int64
+datum                               datetime64[us]
+temp_max(°C)                               float64
+niederschlag(mm)                           float64
+
+3. Datenvisualisierung
+3.1 Visualisierungenstypen
+Beispiele:
+- Verteilungen einzelner Variablen
+    Histogramm für "Pflanzjahr": meistens nach 1950 pflanzt
+    Boxplot für "bewaesserungsmenge_in_liter": zwischen 15-50 liter, mittelwert ca. 30 liter
+    Count Plot für "gattung_deutsch": Linde
+- Beziehungen zwischen zwei Variablen
+    Scatter Plot "bewaesserungsmenge_in_liter" & "gattung_deutsch"
+- Korrelationsanalyse
+    countplot "Gießvorgänge pro Monat": meistens im sommer monaten
+- Interaktive Visualisierungen
+    scatter_map "lat" "lng" "gattung_deutsch"
+3.2 wertvolle Visualisierunge 
+- Visualisierung 1: Geografische Verteilung der Giessverhalten
+- Visualisierung 2: Giessverhalten pro tag nach Temperatur Gruppen
+- Visualisierung 3: Giessverhalten nach Niederschlag-Situation
+- Visualisierung 4: Verteilung der Gießmenge je Temperaturklasse (%)
+3.3 Erkenntnisse
+- Interpretation Visualisierung 1:
+    Die gegossenen Bäume liegen überwiegend an Straßen in Wohngebieten.
+    An Hauptverkehrsstraßen und in Geschäftsvierteln und Grünanlagen werden deutlich weniger Bäume gegossen.Ein möglicher Grund ist, dass Anwohnende sich stärker um die Bäume direkt vor ihrer Haustür kümmern.Kurze Wege mit Wasser aus der eigenen Wohnung oder vom Hof erleichtern das Gießen in Wohnstraßen.
+- Interpretation Visualisierung 2:
+    Mit steigender Tageshöchsttemperatur nimmt die durchschnittliche Zahl der Gießvorgänge pro Tag deutlich zu.
+    An heißen Tagen nehmen die Menschen den Wasserbedarf der Stadtbäume offenbar stärker wahr und gießen sie selbst.
+- Interpretation Visualisierung 3:
+    An Regentagen (≥ 2 mm Niederschlag) wird im Durchschnitt deutlich seltener gegossen als an regenfreien Tagen.Das deutet darauf hin, dass viele Menschen bei Regen keinen zusätzlichen Wasserbedarf der Bäume sehen.
+    Trotzdem wird auch an Regentagen gegossen, vermutlich aus Gewohnheit oder weil leichter Regen den Boden kaum durchfeuchtet.
+- Interpretation Visualisierung 4:
+    Die Verteilung der Gießmengen ist in allen Temperaturklassen nahezu gleich.
+    Bei höheren Temperaturen wird also häufiger, aber nicht mit mehr Wasser pro Vorgang gegossen.
+    Die Gießmenge hängt eher von den Gewohnheiten der Gießenden ab (z. B. Gießkanne oder Eimer) als vom Wetter.
+
+4. Machine Learning
+4.1 ML-Fragestellung (Klassifikation, Regression)
+- Wie wahrscheinlich wird ein betreuter Baum in Charlottenburg-Wilmersdorf gegossen?
+- gegossen (0/1), Ausgabe als Wahrscheinlichkeit
+- Mögliche Features (X):
+lng
+lat
+art_dtsch gattung_deutsch
+pflanzjahr
+datum
+temp_max(°C)
+niederschlag(mm)
+- Train/Test Split: 20% für Testing
+-  Modellvergleich 
+                      Model  Accuracy
+Baseline (häufigste Klasse)  0.970833
+        Logistic Regression  0.970833
+              Decision Tree  0.970771
+                        KNN  0.968970
+           Nearest Centroid  0.517869
+- Confusion Matrix - TP FP sind beide 0!!!
+- Mögliche Grund: Wegen der stark unausgeglichenen Klassen (97 % „nicht gegossen“) erreicht keine Vorhersage die Schwelle von 50 %, sodass das Modell immer 0 vorhersagt und keinen einzigen gegossenen Tag erkennt. 
+- !! Verbesserung !!
+- Voraussetzung anpassen:
+    Nur die Bäume, die mind. 2 Jahre gegossen wird, wird hier betrachtet. (Das bedeutet dass der Baum unter Pflegung im Kiez ist)
+    Daten grupiert nach Wochen statt Tagen, weil ein Baum nicht so oft gegossen werden muss.
+    Die Daten von Wetter wird entsprechend nach Wochen angepasst: durchschnittliche max temperatur, Niederschlagsmenge, Tage die Über 28 Grad in diesem Woche
+    Alle Wochen von Mai bis August wird betrachtet, auch die Tagen die keine Giessverhalten gibt.
+    Eine neue Spalten ergänzt: ob das Baum schon gegossen wird in der vorherige Woche
+- Datensatz wird entsprechend angepasst
+- Features (X) und Target (y) definieren:
+    X = df[['lng', 'lat','temp_max_mittel','niederschlag_summe','hitzetage','kalenderwoche','vorwoche','baumalter','gattung_Ahorn', 'gattung_Eiche', 'gattung_Ginkgo', 'gattung_Gleditschie', 'gattung_Linde', 'gattung_Pappel', 'gattung_Rosskastanie', 'gattung_Sonstige', 'gattung_Weißdorn']]
+    y = df['gegossen_woche']
+- Train/Test Split: 20% für Testing
+4.2 verwendete Modelle
+=== Modellvergleich ===
+                      Model  Accuracy
+              Random Forest  0.867350
+              Decision Tree  0.861372
+        Logistic Regression  0.844577
+Baseline (häufigste Klasse)  0.831768
+                        KNN  0.831198
+           Nearest Centroid  0.538571
+
+=== Classification Report ===
+              precision    recall  f1-score   support
+
+           0       0.87      0.99      0.93      2922
+           1       0.86      0.25      0.39       591
+
+    accuracy                           0.87      3513
+   macro avg       0.86      0.62      0.66      3513
+weighted avg       0.87      0.87      0.84      3513
+
+=== Confusion Matrix ===
+True Negatives  (TN):   2897  → richtig als 'nicht gegossen' erkannt
+False Positives (FP):     25  → fälschlich als 'gegossen' vorhergesagt (Fehlalarm)
+False Negatives (FN):    441  → tatsächlich gegossen, aber übersehen
+True Positives  (TP):    150  → richtig als 'gegossen' erkannt
+
+=== Kennzahlen ===
+Accuracy:  86.7%
+Precision: 85.7%  (von allen 'gegossen'-Vorhersagen richtig)
+Recall:    25.4%  (von allen gegossenen Wochen gefunden)
+4.3 Ergebnisse
+- Der Random Forest erzielt mit einer Accuracy von 86,7 % das beste Ergebnis und übertrifft die Baseline (83,2 %) als einziges Modell deutlich.
+- Wenn er eine Gießwoche vorhersagt, liegt er in 85,7 % der Fälle richtig (Precision)
+- er erkennt jedoch nur etwa ein Viertel aller tatsächlich gegossenen Wochen (Recall 25,4 %). Kann sein weil viele Gießvorgänge von Faktoren abhängen, die nicht in den Daten enthalten sind (z. B. Zeit oder Urlaub der Freiwilligen)
+
+
+5. Streamlit-Anwendung
+5.1 Funktionalitäten der Anwendung
+5.2 interaktiven Elemente
+5.3 Screenshots und Beschreibung & Erklaerung
